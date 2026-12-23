@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AgMail",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "AI-powered email agent that cleans your inbox, auto-categorizes, and produces daily briefs",
   "permissions": [
     "storage",

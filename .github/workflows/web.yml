@@ -38,7 +38,7 @@ jobs:
                   for name in archive.namelist():
                       assert not name.startswith(('/', '.')) and '..' not in name.split('/')
                       assert not re.search(rb'sk-[a-zA-Z0-9_-]{22,}|-----BEGIN [A-Z ]*PRIVATE KEY-----', archive.read(name)), name
-                  if path.name == 'AgMail-1.2.0.zip':
+                  if path.name == 'AgMail-1.2.1.zip':
                       panel = archive.read('sidepanel.js')
                       assert b'https://www.agmail.app/api/mail' in panel
                       assert b'API Key Required' not in panel

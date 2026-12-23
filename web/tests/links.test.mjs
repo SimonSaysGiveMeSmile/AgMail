@@ -24,8 +24,8 @@ function homePagePath() {
 const home = readFileSync(homePagePath(), 'utf8');
 const legacy = readFileSync('website/index.html', 'utf8');
 const canonical = 'https://www.agmail.app/';
-const archive = '/downloads/AgMail-1.2.0.zip';
-const digest = 'ebd3191ccc83202521909e350753c92ad4fcdf63a5149840a0ff097f01281861';
+const archive = '/downloads/AgMail-1.2.1.zip';
+const digest = '1ada5163580660864ce3b9bc4127c3377708187a65509d0e3af1e01829977b59';
 const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
 const links = (html) => [...html.matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>/g)].map(match => match[1]);
 

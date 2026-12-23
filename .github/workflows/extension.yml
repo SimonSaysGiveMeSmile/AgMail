@@ -23,5 +23,7 @@ jobs:
           cache-dependency-path: extension/package-lock.json
       - run: npm ci
         working-directory: extension
+      - run: node --test tests/*.test.mjs
+        working-directory: extension
       - run: npm run package
         working-directory: extension

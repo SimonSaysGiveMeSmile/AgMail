@@ -9,7 +9,7 @@ AgMail is a Chrome extension. It connects to Gmail or Outlook, scans incoming ma
 - [Features](https://www.agmail.app/#features): Smart Sort, Daily Brief, AI Reply, Schedule, Automate and Filter Noise
 - [Workflows](https://www.agmail.app/#workflows): built-in and custom automations for email, meetings and the browser
 - [How it works](https://www.agmail.app/#how-it-works): install the extension, connect Gmail or Outlook, let AgMail scan and process your inbox
-- [Download AgMail 1.2.0 for Chrome](https://www.agmail.app/downloads/AgMail-1.2.0.zip) as a ZIP file
+- [Download AgMail 1.2.1 for Chrome](https://www.agmail.app/downloads/AgMail-1.2.1.zip) as a ZIP file
 - [Interactive demo](https://www.agmail.app/#demo) with sample messages
 - [Setup guide](https://www.agmail.app/#docs) for desktop Chrome
 - [Permissions and privacy](https://www.agmail.app/#privacy)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox } from 'lucide-react';
+import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
 import { readMailbox, type Mailbox } from './mailbox';
 import './mailbox.css';
 
@@ -29,7 +29,7 @@ export default function MailboxPanel() {
   const controller = useRef<AbortController | null>(null);
   const seq = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (start = 0) => {
     const token = ++seq.current;
     controller.current?.abort();
     setBusy(false);
@@ -45,7 +45,8 @@ export default function MailboxPanel() {
         return;
       }
       for (let i = 0; i < 5 && seq.current === token; i++) {
-        const next = await readMailbox();
+        let next = await readMailbox(start);
+        if (start > 0 && next && !next.rows.length && seq.current === token) next = await readMailbox();
         if (seq.current !== token) return;
         if (!next || next.rows.length || i === 4) {
           setBox(next);
@@ -137,7 +138,7 @@ export default function MailboxPanel() {
       <div className="mail-scroll">
         <div className="mail-heading">
           <h2>{box ? box.provider + ' inbox' : 'Your inbox'}</h2>
-          <button disabled={loading || busy} type="button" onClick={refresh}><RefreshCw size={14}/> Refresh</button>
+          <button disabled={loading || busy} type="button" onClick={() => refresh()}><RefreshCw size={14}/> Refresh</button>
         </div>
         {loading ? <p role="status">Reading inbox…</p> : !box?.rows.length ? (
           <div className="mail-empty">
@@ -149,6 +150,13 @@ export default function MailboxPanel() {
           </div>
         ) : (
           <>
+            {(box.start > 0 || box.hasNext) && <div className="mail-pages">
+              <span>Messages {box.start + 1}–{box.start + box.rows.length}</span>
+              <button type="button" aria-label="Previous messages" disabled={busy || !box.start}
+                onClick={() => refresh(Math.max(0, box.start - 3))}><ChevronLeft size={17}/></button>
+              <button type="button" aria-label="Next messages" disabled={busy || !box.hasNext}
+                onClick={() => refresh(box.start + 3)}><ChevronRight size={17}/></button>
+            </div>}
             <div className="mail-list">
               {box.rows.map(({ subject, snippet }, i) => (
                 <label key={i}>
@@ -159,7 +167,7 @@ export default function MailboxPanel() {
               ))}
             </div>
             <p className="mail-info">
-              {mail.length} selected. Only running a task shares your request and selected excerpts with AgMail and us.nbwcode.top. Draft reply uses the first selection. Nothing is sent to recipients.
+              {mail.length} selected. Running a task shares your request and selected excerpts with AgMail and us.nbwcode.top. Draft reply uses the first selection. You decide what to send.
             </p>
             <div className="mail-actions">
               {tasks.map(({ icon: Icon, label, task }) =>
