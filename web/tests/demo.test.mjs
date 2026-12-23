@@ -90,3 +90,19 @@ test('Failed inference keeps its reservation, and the client limit rolls over wi
   assert.ok((await send(body, origin, { now: 600000 })).ok);
   assert.equal(JSON.parse(ledger()).cents, 140);
 });
+
+test('A single Gmail section is opt-in, bounded, and charged to the same ledger', async () => {
+  const { send, calls, ledger } = harness({ cents: 1980 });
+  const open = { ...body, source: 'open-message', mail: ['Review\n' + '📬'.repeat(2996)] };
+  for (const input of [{ ...open, source: 'other' }, { ...open, mail: ['one', 'two'] },
+    { ...open, mail: ['x'.repeat(6001)] }, { ...open, html: '<p>private</p>' }, { ...open, id: 'thread' }]) {
+    assert.equal((await send(input)).status, 400);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await send(open)).status, 200);
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content), { task: body.task, mail: open.mail });
+  assert.equal(JSON.parse(ledger()).cents, 2000);
+  assert.doesNotMatch(ledger(), /Review|📬/);
+  assert.equal((await send(body)).status, 429);
+  assert.equal(calls.length, 1);
+});

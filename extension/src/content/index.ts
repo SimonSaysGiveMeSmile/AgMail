@@ -34,6 +34,8 @@ const BASE_TIMINGS = {
   MIN_CHECKBOX_WAIT: 200,
 };
 
+const gmailBodySelector = '[role="main"] [data-message-id] .a3s, [role="main"] .a3s[data-message-id], [role="main"] [role="article"] .a3s, [role="main"] [role="article"] .ii.gt';
+
 class EmailContentScript {
   private provider: 'GMAIL' | 'OUTLOOK' | 'UNKNOWN' = 'UNKNOWN';
   private keyboardNavigationEnabled: boolean = false;
@@ -297,9 +299,9 @@ class EmailContentScript {
           
           // Wait for email content to load (longer timeout for reliability)
           await this.speedDelay(BASE_TIMINGS.EMAIL_OPEN_WAIT, BASE_TIMINGS.MIN_PAGE_WAIT);
-          const articleFound = await this.waitForElement('div[role="article"]', this.getDelay(5000, 1500));
+          const bodyFound = await this.waitForElement(gmailBodySelector, this.getDelay(5000, 1500));
           
-          if (!articleFound) {
+          if (!bodyFound) {
             console.warn(`[HiMail Content] Email content did not load for email ${i + 1}`);
             await this.returnToInboxView();
             emailsWithContent.push(basicEmail);  // Use basic info
@@ -951,7 +953,7 @@ class EmailContentScript {
       }
 
       // Wait for email content to load
-      await this.waitForElement('div[role="article"]', 5000);
+      await this.waitForElement(gmailBodySelector, 5000);
 
       // Extract full email content
       const emailContent = await this.extractGmailFullContent();
@@ -979,67 +981,15 @@ class EmailContentScript {
    */
   private async extractGmailFullContent(): Promise<{ body: string; snippet: string } | null> {
     try {
-      // Gmail threads can have multiple messages - extract all of them
-      const messageElements = document.querySelectorAll('div[role="article"]');
-      
-      if (messageElements.length === 0) {
-        console.warn('[HiMail Content] No article elements found');
-        return null;
-      }
-
-      let fullBody = '';
-      
-      // Extract content from each message in the thread
-      for (let i = 0; i < messageElements.length; i++) {
-        const messageEl = messageElements[i];
-        
-        // Try multiple selectors for message body
-        const bodySelectors = [
-          'div.a3s.aiL',  // Gmail message body class
-          'div.a3s',
-          'div[data-message-id] div.a3s',
-          'div.ii.gt',
-        ];
-
-        let messageBody = '';
-        for (const selector of bodySelectors) {
-          const bodyEl = messageEl.querySelector(selector);
-          if (bodyEl) {
-            // Get text content, clean up whitespace
-            messageBody = (bodyEl.textContent || '').trim();
-            if (messageBody.length > 20) break;
-          }
-        }
-
-        if (messageBody) {
-          if (i > 0) fullBody += '\n\n---\n\n'; // Separator between messages
-          fullBody += messageBody;
-        }
-      }
-
-      // If we didn't get content from individual messages, try getting entire thread content
-      if (!fullBody || fullBody.length < 50) {
-        const threadContent = document.querySelector('div[role="main"] div.nH.if');
-        if (threadContent) {
-          fullBody = (threadContent.textContent || '').trim();
-        }
-      }
-
-      // Clean up the body text
-      fullBody = fullBody
-        .replace(/\s+/g, ' ')  // Normalize whitespace
-        .replace(/\n\s*\n\s*\n/g, '\n\n')  // Remove excessive newlines
-        .trim();
-
-      // Extract snippet (first 300 chars)
-      const snippet = fullBody.substring(0, 300).trim();
-
-      console.log(`[HiMail Content] Extracted ${fullBody.length} characters from ${messageElements.length} message(s)`);
-
-      return {
-        body: fullBody || '',
-        snippet: snippet || '',
-      };
+      // Only read rendered message bodies. The entire thread container can
+      // also include controls, collapsed messages and unsent reply text.
+      const bodies = [...document.querySelectorAll<HTMLElement>(gmailBodySelector)]
+        .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible' &&
+          !el.closest('[aria-hidden="true"], [contenteditable="true"]'))
+        .map(el => el.innerText.trim())
+        .filter(Boolean);
+      const body = bodies.join('\n\n---\n\n');
+      return body ? { body, snippet: body.slice(0, 300).trim() } : null;
     } catch (error) {
       console.error('[HiMail Content] Error extracting full email content:', error);
       return null;
@@ -2793,7 +2743,7 @@ class EmailContentScript {
   private isEmailThreadOpen(): boolean {
     // Check for Gmail email thread view indicators
     const threadSelectors = [
-      'div[role="main"] div[role="article"]', // Email thread content
+      gmailBodySelector, // Expanded Gmail message
       'div[data-thread-id]', // Thread ID indicator
       'div.ii.gt', // Gmail thread container
       'div.aoD.hl', // Gmail email header

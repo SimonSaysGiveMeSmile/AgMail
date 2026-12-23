@@ -24,8 +24,8 @@ function homePagePath() {
 const home = readFileSync(homePagePath(), 'utf8');
 const legacy = readFileSync('website/index.html', 'utf8');
 const canonical = 'https://www.agmail.app/';
-const archive = '/downloads/AgMail-1.2.1.zip';
-const digest = '1ada5163580660864ce3b9bc4127c3377708187a65509d0e3af1e01829977b59';
+const archive = '/downloads/AgMail-1.3.0.zip';
+const digest = 'bd108a77efd0a2008966e7b88dbd8a641881a48eeae95fc8435ad4a901e252e3';
 const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
 const links = (html) => [...html.matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>/g)].map(match => match[1]);
 
@@ -96,6 +96,8 @@ test('Visitors can find the author, public source and real mailbox guide', () =>
   assert.ok(targets.includes('https://github.com/SimonSaysGiveMeSmile/AgMail'));
   assert.match(home, /Made with [^]*?aria-label="love"[^]*?by Simon/);
   assert.match(home, /from the active tab/);
+  assert.match(home, /Show in Gmail/);
+  assert.match(home, /Include message text/);
   assert.doesNotMatch(home, /Preview my inbox|Use samples|API Key Required/);
   assert.match(home, /data-liquid-glass-navigation/);
   assert.match(home, /data-liquid-glass-surface/);

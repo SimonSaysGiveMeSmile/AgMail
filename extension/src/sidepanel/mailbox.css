@@ -76,3 +76,14 @@
 @media (prefers-reduced-motion: reduce) {
   .sidepanel-container *, .sidepanel-container, body { transition: none !important; animation: none !important; }
 }
+
+.mail-access { margin: -7px 0 16px; color: light-dark(#4c5975, #b9c4dd); font-size: 12px; }
+.mail-access > div, .mail-access button { display: flex; align-items: center; gap: 6px; }
+.mail-access > div { justify-content: space-between; flex-wrap: wrap; }
+.mail-access button { font-weight: 600; min-height: 30px; }
+.mail-access button:hover { text-decoration: underline; }
+.mail-message { padding-top: 14px; }
+.mail-message p { margin: 8px 0 12px; max-height: clamp(110px, 28vh, 320px); overflow: auto; white-space: pre-wrap; }
+.mail-message > label { border-top: 1px solid var(--theme-border); font-size: 13px; font-weight: 600; align-items: center; }
+.mail-message label:has(input:not(:checked)) { opacity: 1; }
+.mail-message ~ .mail-actions { position: static; }

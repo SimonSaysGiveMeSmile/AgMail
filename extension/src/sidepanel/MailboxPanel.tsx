@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
-import { readMailbox, type Mailbox } from './mailbox';
+import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox, ChevronLeft, ChevronRight, ScanLine } from 'lucide-react';
+import { highlightMessage, readMailbox, type Mailbox } from './mailbox';
 import './mailbox.css';
 
 const tasks = [
   { label: 'Daily brief', icon: FileText, task: 'Summarize these emails, starting with the most urgent.' },
   { label: 'To-do list', icon: CheckSquare, task: 'List only my action items and any deadlines.' },
   { label: 'Draft reply', icon: PenLine, task: 'Draft a short reply to the first selected email. Avoid commitments I have not confirmed.' },
+];
+const messageTasks = [
+  { label: 'Summarize', icon: FileText, task: 'Summarize the supplied email text. Include any requests and deadlines.' },
+  ...tasks.slice(1),
 ];
 const errors: Record<string, string> = {
   slow_down: 'Several requests were made recently. Try again in five minutes.',
@@ -24,6 +28,7 @@ export default function MailboxPanel() {
   const [error, setError] = useState('');
   const [answer, setAnswer] = useState('');
   const [title, setTitle] = useState('');
+  const [highlighted, setHighlighted] = useState(false);
   const [copied, setCopied] = useState(false);
   const output = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
@@ -35,6 +40,7 @@ export default function MailboxPanel() {
     setBusy(false);
     setLoading(true);
     setBox(null);
+    setHighlighted(false);
     setSelected([]);
     setError('');
     setQuestion('');
@@ -50,7 +56,7 @@ export default function MailboxPanel() {
         if (seq.current !== token) return;
         if (!next || next.rows.length || i === 4) {
           setBox(next);
-          setSelected(next?.rows.map(() => true) ?? []);
+          setSelected(next?.rows.map(() => !next.open) ?? []);
           return;
         }
         await new Promise(resolve => window.setTimeout(resolve, 650));
@@ -91,6 +97,23 @@ export default function MailboxPanel() {
     if (answer || error || busy) output.current?.scrollIntoView({ block: 'nearest' });
   }, [answer, error, busy]);
 
+  const open = box?.open;
+  const step = open ? 1 : 3;
+  const locate = async () => {
+    if (!box?.open) return;
+    const token = seq.current;
+    try {
+      if ((await chrome.storage.local.get('privacyMode')).privacyMode) return void refresh();
+      const found = await highlightMessage(box);
+      if (token !== seq.current) return;
+      if (!found) return void refresh();
+      setHighlighted(true);
+      window.setTimeout(() => { if (token === seq.current) setHighlighted(false); }, 1800);
+    } catch {
+      if (token === seq.current) setError('Couldn’t locate this message. Open it in Gmail and choose Refresh.');
+    }
+  };
+
   const mail = box?.rows.filter((_, i) => selected[i])
     .map(row => [row.subject, row.snippet].filter(Boolean).join(' — ')) ?? [];
   const ask = async (task: string, label: string) => {
@@ -111,10 +134,20 @@ export default function MailboxPanel() {
         return;
       }
       if (seq.current !== token) return;
+      if (open) {
+        // Gmail can collapse or replace a message without changing the tab URL.
+        const current = await readMailbox(box.start);
+        if (seq.current !== token) return;
+        if (current?.tabId !== box.tabId || current.url !== box.url || current.open?.id !== open.id ||
+            current.rows[0]?.subject !== box.rows[0].subject || current.rows[0]?.snippet !== box.rows[0].snippet ||
+            (await chrome.storage.local.get('privacyMode')).privacyMode) return void refresh();
+        if (seq.current !== token) return;
+      }
       const response = await fetch('https://www.agmail.app/api/mail', {
         method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
         headers: { 'Content-Type': 'application/json', 'X-AgMail-Client': 'chrome' },
-        body: JSON.stringify({ task: task.trim(), mail: label === 'Draft reply' ? mail.slice(0, 1) : mail }),
+        body: JSON.stringify({ task: task.trim(), mail: label === 'Draft reply' ? mail.slice(0, 1) : mail,
+          ...(open && { source: 'open-message' }) }),
         signal: abort.signal,
       });
       const result = await response.json();
@@ -137,27 +170,44 @@ export default function MailboxPanel() {
     <main className="mail-panel">
       <div className="mail-scroll">
         <div className="mail-heading">
-          <h2>{box ? box.provider + ' inbox' : 'Your inbox'}</h2>
+          <h2>{open ? 'Gmail message' : box ? box.provider + ' inbox' : 'Your inbox'}</h2>
           <button disabled={loading || busy} type="button" onClick={() => refresh()}><RefreshCw size={14}/> Refresh</button>
         </div>
         {loading ? <p role="status">Reading inbox…</p> : !box?.rows.length ? (
           <div className="mail-empty">
             <Inbox size={34} />
             <h3>{box ? 'No messages found' : 'Open your mailbox'}</h3>
-            <p>{box ? 'Go to your message list and choose Refresh.' : 'Open Gmail or Outlook in this window. AgMail reads the subject and snippet of up to three visible messages.'}</p>
+            <p>{box ? 'Open your inbox or expand a message in Gmail, then choose Refresh.' : 'Open your Gmail or Outlook inbox, or a message in Gmail, in this window.'}</p>
             <button onClick={() => chrome.tabs.create({ url: 'https://mail.google.com/mail/u/0/#inbox' })}>Open Gmail</button>
             <button onClick={() => chrome.tabs.create({ url: 'https://outlook.live.com/mail/0/inbox' })}>Open Outlook</button>
           </div>
         ) : (
           <>
-            {(box.start > 0 || box.hasNext) && <div className="mail-pages">
-              <span>Messages {box.start + 1}–{box.start + box.rows.length}</span>
-              <button type="button" aria-label="Previous messages" disabled={busy || !box.start}
-                onClick={() => refresh(Math.max(0, box.start - 3))}><ChevronLeft size={17}/></button>
-              <button type="button" aria-label="Next messages" disabled={busy || !box.hasNext}
-                onClick={() => refresh(box.start + 3)}><ChevronRight size={17}/></button>
+            {open && <div className="mail-access">
+              <div><span>Last expanded message</span>
+                <button type="button" onClick={locate} disabled={busy || highlighted}>
+                  <ScanLine size={15} aria-hidden />{highlighted ? 'Highlighted' : 'Show in Gmail'}
+                </button>
+              </div>
+              <p>{open.characters.toLocaleString()} characters · {open.elements.toLocaleString()} HTML elements</p>
             </div>}
-            <div className="mail-list">
+            {(box.start > 0 || box.hasNext) && <div className="mail-pages">
+              <span>{open ? 'Section ' + (box.start + 1) + ' of ' + open.sections :
+                'Messages ' + (box.start + 1) + '–' + (box.start + box.rows.length)}</span>
+              <button type="button" aria-label={open ? 'Previous section' : 'Previous messages'} disabled={busy || !box.start}
+                onClick={() => refresh(Math.max(0, box.start - step))}><ChevronLeft size={17}/></button>
+              <button type="button" aria-label={open ? 'Next section' : 'Next messages'} disabled={busy || !box.hasNext}
+                onClick={() => refresh(box.start + step)}><ChevronRight size={17}/></button>
+            </div>}
+            {open ? <div className="mail-list mail-message">
+              <strong>{box.rows[0].subject || '(no subject)'}</strong>
+              <p tabIndex={0}>{box.rows[0].snippet}</p>
+              <label>
+                <input type="checkbox" checked={!!selected[0]} disabled={busy}
+                  onChange={e => { setSelected([e.target.checked]); setAnswer(''); setError(''); }}/>
+                {open.sections > 1 ? 'Include this section' : 'Include message text'}
+              </label>
+            </div> : <div className="mail-list">
               {box.rows.map(({ subject, snippet }, i) => (
                 <label key={i}>
                   <input type="checkbox" aria-label={'Include message ' + (i + 1)} disabled={busy} checked={!!selected[i]}
@@ -165,12 +215,13 @@ export default function MailboxPanel() {
                   <div><strong>{subject || '(no subject)'}</strong>{snippet && <p>{snippet}</p>}</div>
                 </label>
               ))}
-            </div>
+            </div>}
             <p className="mail-info">
-              {mail.length} selected. Running a task shares your request and selected excerpts with AgMail and us.nbwcode.top. Draft reply uses the first selection. You decide what to send.
+              {open ? 'Viewing stays in Chrome. Running a task shares your request, the subject and the displayed text with AgMail and us.nbwcode.top.' :
+                mail.length + ' selected. Running a task shares your request and selected excerpts with AgMail and us.nbwcode.top. Draft reply uses the first selection. You decide what to send.'}
             </p>
             <div className="mail-actions">
-              {tasks.map(({ icon: Icon, label, task }) =>
+              {(open ? messageTasks : tasks).map(({ icon: Icon, label, task }) =>
                 <button type="button" key={label} onClick={() => ask(task, label)} disabled={busy || !mail.length}>
                   <Icon size={17} aria-hidden />{label}
                 </button>)}
@@ -192,7 +243,7 @@ export default function MailboxPanel() {
       </div>
       <div className="mail-compose">
         <form onSubmit={e => { e.preventDefault(); ask(question, question); }}>
-          <input aria-label="Ask about these emails" placeholder="Ask about selected messages…" value={question}
+          <input aria-label="Ask about these emails" placeholder={open ? "Ask about this message…" : "Ask about selected messages…"} value={question}
             onChange={e => setQuestion(e.target.value)} maxLength={280} disabled={busy || !mail.length} />
           <button type="submit" aria-label="Ask AgMail" disabled={busy || !mail.length || !question.trim()}><ArrowUp size={19} /></button>
         </form>

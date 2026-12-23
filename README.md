@@ -1,16 +1,18 @@
 # AgMail
 
-[AgMail](https://www.agmail.app/) reads the active Gmail or Outlook message list in Chrome. Select which messages to include in a brief, to-do list or draft reply.
+[AgMail](https://www.agmail.app/) reads your active Gmail or Outlook inbox and expanded Gmail messages in Chrome. Select which messages to include in a brief, to-do list or draft reply.
 
-[Download the Chrome extension](https://www.agmail.app/downloads/AgMail-1.2.1.zip) · [Installation](https://www.agmail.app/#docs) · [Privacy](https://www.agmail.app/#privacy)
+[Download the Chrome extension](https://www.agmail.app/downloads/AgMail-1.3.0.zip) · [Installation](https://www.agmail.app/#docs) · [Privacy](https://www.agmail.app/#privacy)
 
 ## Use AgMail
 
 1. Unzip the release and keep the folder. Open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select the folder containing `manifest.json`.
 2. Open a signed-in Gmail or Outlook inbox in the same Chrome window and select AgMail from Extensions. The panel shows three loaded subjects and snippets at a time. Use the arrows to move between pages. Choose **Refresh** after changing the list.
-3. Select excerpts, then choose **Daily brief**, **To-do list**, **Draft reply**, or ask a question. The draft uses the first selection. Copy the result and review it before sending anything.
+3. Open a Gmail conversation. AgMail shows the last expanded message, its character count and its HTML element count. **Show in Gmail** briefly highlights the message. Choose **Refresh** after expanding another message in the same thread.
+4. Check **Include message text** or select one section of a long email. Each section contains up to 5,600 characters. Choose **Summarize**, **To-do list**, **Draft reply** or ask a question about the selected text.
+5. In the inbox, select excerpts, then choose **Daily brief**, **To-do list**, **Draft reply**, or ask a question. The draft uses the first selection. Copy the result and review it before sending anything.
 
-Viewing the list is local. Running a task shares the request and selected excerpts through AgMail with `us.nbwcode.top`. The shared service has a spending limit. It cannot send messages. Privacy mode disables the shared panel's inbox previews. Settings → API & Privacy accepts a personal Anthropic key for advanced automations. Chrome requests broad site access for browser automation.
+Viewing or highlighting a message stays in Chrome. Running a task shares your request and either the selected inbox excerpts or the displayed Gmail subject and selected text through AgMail with `us.nbwcode.top`. The shared panel keeps HTML and message IDs local. The shared service has a spending limit. It cannot send messages. Privacy mode disables the shared panel's previews. Settings → API & Privacy accepts a personal Anthropic key for advanced automations. Chrome requests broad site access for browser automation.
 
 ## Build the extension
 

@@ -51,13 +51,17 @@ export async function handleDemo(request, { key, store, http = fetch, now = Date
       (origin && !/^chrome-extension:\/\/[a-p]{32}$/.test(origin))) {
     return reply(403, { error: 'extension_only' });
   }
+  // Bound the encoded payload as well as the text passed to the model.
+  const maxPayload = 24_576;
   if (headers.get('content-type')?.split(';')[0] !== 'application/json' ||
-      Number(headers.get('content-length')) > 6000) return reply(400, { error: 'invalid' });
+      Number(headers.get('content-length')) > maxPayload) return reply(400, { error: 'invalid' });
   const data = await request.json().catch(() => null);
+  const open = data?.source === 'open-message';
+  const fields = open ? ['task', 'mail', 'source'] : ['task', 'mail'];
   if (!data || typeof data.task !== 'string' || !data.task.trim() || data.task.length > 280 ||
-      !Array.isArray(data.mail) || !data.mail.length || data.mail.length > 3 ||
-      data.mail.some(line => typeof line !== 'string' || !line.trim() || line.length > 300) ||
-      Object.keys(data).some(k => !['task', 'mail'].includes(k))) {
+      !Array.isArray(data.mail) || !data.mail.length || data.mail.length > (open ? 1 : 3) ||
+      data.mail.some(line => typeof line !== 'string' || !line.trim() || line.length > (open ? 6000 : 300)) ||
+      Object.keys(data).some(k => !fields.includes(k)) || Buffer.byteLength(JSON.stringify(data)) > maxPayload) {
     return reply(400, { error: 'invalid' });
   }
   if (!key) return reply(503, { error: 'unavailable' });
