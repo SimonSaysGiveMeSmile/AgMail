@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox } from 'lucide-react';
+import { readMailbox, type Mailbox } from './mailbox';
+import './mailbox.css';
+
+const tasks = [
+  { label: 'Daily brief', icon: FileText, task: 'Summarize these emails, starting with the most urgent.' },
+  { label: 'To-do list', icon: CheckSquare, task: 'List only my action items and any deadlines.' },
+  { label: 'Draft reply', icon: PenLine, task: 'Draft a short reply to the first selected email. Avoid commitments I have not confirmed.' },
+];
+const errors: Record<string, string> = {
+  slow_down: 'Several requests were made recently. Try again in five minutes.',
+  limit: 'The shared allowance has run out. You can use a personal key in Settings.',
+  busy: 'AgMail is busy. Try again in a moment.',
+  provider: 'The model didn’t return a reply. Try again shortly.',
+};
+
+export default function MailboxPanel() {
+  const [box, setBox] = useState<Mailbox | null>(null);
+  const [selected, setSelected] = useState<boolean[]>([]);
+  const [question, setQuestion] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [title, setTitle] = useState('');
+  const [copied, setCopied] = useState(false);
+  const output = useRef<HTMLDivElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const seq = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const token = ++seq.current;
+    controller.current?.abort();
+    setBusy(false);
+    setLoading(true);
+    setBox(null);
+    setSelected([]);
+    setError('');
+    setQuestion('');
+    setAnswer('');
+    try {
+      if ((await chrome.storage.local.get('privacyMode')).privacyMode) {
+        if (token === seq.current) setError('Privacy mode is on. Turn it off under Settings → API & Privacy to read your mailbox.');
+        return;
+      }
+      for (let i = 0; i < 5 && seq.current === token; i++) {
+        const next = await readMailbox();
+        if (seq.current !== token) return;
+        if (!next || next.rows.length || i === 4) {
+          setBox(next);
+          setSelected(next?.rows.map(() => true) ?? []);
+          return;
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 650));
+      }
+    } catch {
+      if (seq.current === token) setError('Chrome couldn’t read this tab. Check AgMail’s site access and try Refresh.');
+    } finally {
+      if (seq.current === token) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const changeTab = (info: chrome.tabs.TabActiveInfo) => {
+      void chrome.windows.getCurrent().then(win => { if (info.windowId === win.id) void refresh(); });
+    };
+    const updateTab = (_: number, change: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab) => {
+      if (tab.active && (change.url || change.status === 'complete')) {
+        void chrome.windows.getCurrent().then(win => { if (tab.windowId === win.id) void refresh(); });
+      }
+    };
+    const privacy = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && changes.privacyMode) void refresh();
+    };
+    chrome.tabs.onActivated.addListener(changeTab);
+    chrome.tabs.onUpdated.addListener(updateTab);
+    chrome.storage.onChanged.addListener(privacy);
+    return () => {
+      ++seq.current;
+      controller.current?.abort();
+      chrome.tabs.onActivated.removeListener(changeTab);
+      chrome.tabs.onUpdated.removeListener(updateTab);
+      chrome.storage.onChanged.removeListener(privacy);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (answer || error || busy) output.current?.scrollIntoView({ block: 'nearest' });
+  }, [answer, error, busy]);
+
+  const mail = box?.rows.filter((_, i) => selected[i])
+    .map(row => [row.subject, row.snippet].filter(Boolean).join(' — ')) ?? [];
+  const ask = async (task: string, label: string) => {
+    if (!box || !mail.length || busy || !task.trim()) return;
+    const token = seq.current;
+    setError('');
+    setAnswer('');
+    setCopied(false);
+    setTitle(label);
+    setBusy(true);
+    const abort = new AbortController();
+    controller.current = abort;
+    const timer = window.setTimeout(() => abort.abort(), 60000);
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id !== box.tabId || tab.url !== box.url || (await chrome.storage.local.get('privacyMode')).privacyMode) {
+        void refresh();
+        return;
+      }
+      if (seq.current !== token) return;
+      const response = await fetch('https://www.agmail.app/api/mail', {
+        method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
+        headers: { 'Content-Type': 'application/json', 'X-AgMail-Client': 'chrome' },
+        body: JSON.stringify({ task: task.trim(), mail: label === 'Draft reply' ? mail.slice(0, 1) : mail }),
+        signal: abort.signal,
+      });
+      const result = await response.json();
+      if (seq.current !== token) return;
+      if (!response.ok || typeof result.answer !== 'string') {
+        setError(errors[result.error] ?? 'AgMail is temporarily unavailable. Try again later.');
+        return;
+      }
+      setAnswer(result.answer);
+      setQuestion('');
+    } catch {
+      if (seq.current === token) setError('Couldn’t reach AgMail. Check your connection and try again.');
+    } finally {
+      window.clearTimeout(timer);
+      if (seq.current === token) { controller.current = null; setBusy(false); }
+    }
+  };
+
+  return (
+    <main className="mail-panel">
+      <div className="mail-scroll">
+        <div className="mail-heading">
+          <h2>{box ? box.provider + ' inbox' : 'Your inbox'}</h2>
+          <button disabled={loading || busy} type="button" onClick={refresh}><RefreshCw size={14}/> Refresh</button>
+        </div>
+        {loading ? <p role="status">Reading inbox…</p> : !box?.rows.length ? (
+          <div className="mail-empty">
+            <Inbox size={34} />
+            <h3>{box ? 'No messages found' : 'Open your mailbox'}</h3>
+            <p>{box ? 'Go to your message list and choose Refresh.' : 'Open Gmail or Outlook in this window. AgMail reads the subject and snippet of up to three visible messages.'}</p>
+            <button onClick={() => chrome.tabs.create({ url: 'https://mail.google.com/mail/u/0/#inbox' })}>Open Gmail</button>
+            <button onClick={() => chrome.tabs.create({ url: 'https://outlook.live.com/mail/0/inbox' })}>Open Outlook</button>
+          </div>
+        ) : (
+          <>
+            <div className="mail-list">
+              {box.rows.map(({ subject, snippet }, i) => (
+                <label key={i}>
+                  <input type="checkbox" aria-label={'Include message ' + (i + 1)} disabled={busy} checked={!!selected[i]}
+                    onChange={() => { setSelected(old => old.map((v, index) => index === i ? !v : v)); setAnswer(''); setError(''); }} />
+                  <div><strong>{subject || '(no subject)'}</strong>{snippet && <p>{snippet}</p>}</div>
+                </label>
+              ))}
+            </div>
+            <p className="mail-info">
+              {mail.length} selected. Only running a task shares your request and selected excerpts with AgMail and us.nbwcode.top. Draft reply uses the first selection. Nothing is sent to recipients.
+            </p>
+            <div className="mail-actions">
+              {tasks.map(({ icon: Icon, label, task }) =>
+                <button type="button" key={label} onClick={() => ask(task, label)} disabled={busy || !mail.length}>
+                  <Icon size={17} aria-hidden />{label}
+                </button>)}
+            </div>
+          </>
+        )}
+        <div ref={output} role="status" aria-live="polite">
+          {busy && <p className="mail-busy"><Loader2 className="spin" size={16} /> Working…</p>}
+          {error && <p className="mail-error">{error}</p>}
+          {answer && <article className="mail-result">
+            <h3><Sparkles size={16} aria-hidden />{title}</h3>
+            <p>{answer}</p>
+            <button onClick={async () => {
+              try { await navigator.clipboard.writeText(answer); setCopied(true); }
+              catch { setError('Select the answer and press Copy to copy it manually.'); }
+            }}>{copied ? 'Copied' : 'Copy text'}</button>
+          </article>}
+        </div>
+      </div>
+      <div className="mail-compose">
+        <form onSubmit={e => { e.preventDefault(); ask(question, question); }}>
+          <input aria-label="Ask about these emails" placeholder="Ask about selected messages…" value={question}
+            onChange={e => setQuestion(e.target.value)} maxLength={280} disabled={busy || !mail.length} />
+          <button type="submit" aria-label="Ask AgMail" disabled={busy || !mail.length || !question.trim()}><ArrowUp size={19} /></button>
+        </form>
+        <a href="https://github.com/SimonSaysGiveMeSmile" target="_blank" rel="noreferrer" className="mail-credit">
+          Made with <svg width="13" height="13" viewBox="0 0 24 24" role="img" aria-label="love"><path fill="#ec5269" d="M12 21 3 12C-4 4 6-2 12 5c6-7 16-1 9 7z"/></svg> by Simon
+        </a>
+      </div>
+    </main>
+  );
+}
