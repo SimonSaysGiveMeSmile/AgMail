@@ -1,0 +1,20 @@
+# AgMail
+
+> AgMail is a free AI email assistant for Google Chrome that sorts, summarizes and helps you answer your Gmail or Outlook inbox. You can download the ZIP and load it in desktop Chrome. The shared service works with your active mailbox without a personal key. The full agent uses your own Anthropic key.
+
+AgMail is a Chrome extension. It connects to Gmail or Outlook, scans incoming mail and sorts it into categories such as Action, Meeting, FYI and Newsletter. Features listed on the site: Smart Sort, Daily Brief (AI summaries), AI Reply drafting, Schedule (meeting handling), Automate (workflows for email, meetings and the browser, plus custom ones) and Filter Noise. Settings are stored in the browser. Running a task shares your question and up to three selected excerpts through AgMail with us.nbwcode.top. The shared service cannot send or change mail. AI tasks send relevant content to the configured API provider and can incur usage charges. AgMail is powered by Corespeed Zypher and published by Hireal Inc.
+
+## Pages
+- [Home](https://www.agmail.app/): product overview, feature list, workflows, how it works and the download section
+- [Features](https://www.agmail.app/#features): Smart Sort, Daily Brief, AI Reply, Schedule, Automate and Filter Noise
+- [Workflows](https://www.agmail.app/#workflows): built-in and custom automations for email, meetings and the browser
+- [How it works](https://www.agmail.app/#how-it-works): install the extension, connect Gmail or Outlook, let AgMail scan and process your inbox
+- [Download AgMail 1.2.0 for Chrome](https://www.agmail.app/downloads/AgMail-1.2.0.zip) as a ZIP file
+- [Interactive demo](https://www.agmail.app/#demo) with sample messages
+- [Setup guide](https://www.agmail.app/#docs) for desktop Chrome
+- [Permissions and privacy](https://www.agmail.app/#privacy)
+- [Support](https://www.agmail.app/#support)
+
+## About
+- [Made by Simon Tian](https://www.hisimon.pro): engineer and founder who builds AI products, apps and games
+- [More apps by Simon Tian](https://www.hisimon.pro/projects)

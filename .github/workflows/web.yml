@@ -1,0 +1,59 @@
+name: AgMail web CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Validate the Chrome package
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          for path in Path('public/downloads').glob('*.zip'):
+              with ZipFile(path) as archive:
+                  assert archive.testzip() is None, path
+                  for name in archive.namelist():
+                      assert not name.startswith(('/', '.')) and '..' not in name.split('/')
+                      assert not re.search(rb'sk-[a-zA-Z0-9_-]{22,}|-----BEGIN [A-Z ]*PRIVATE KEY-----', archive.read(name)), name
+                  if path.name == 'AgMail-1.2.0.zip':
+                      panel = archive.read('sidepanel.js')
+                      assert b'https://www.agmail.app/api/mail' in panel
+                      assert b'API Key Required' not in panel
+                      assert b'Sample inbox' not in panel and b'Use samples' not in panel
+                  manifest = json.loads(archive.read('manifest.json'))
+                  assert manifest['name'] == 'AgMail'
+                  assert path.name == f"AgMail-{manifest['version']}.zip"
+                  required = [
+                      manifest['background']['service_worker'],
+                      manifest['side_panel']['default_path'],
+                      manifest['options_page'],
+                      *manifest['icons'].values(),
+                      *(js for script in manifest['content_scripts'] for js in script['js']),
+                  ]
+                  for member in required:
+                      assert archive.getinfo(member).file_size > 0, member
+          PY
+      - run: npm run check
