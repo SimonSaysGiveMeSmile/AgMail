@@ -87,3 +87,4 @@
 .mail-message > label { border-top: 1px solid var(--theme-border); font-size: 13px; font-weight: 600; align-items: center; }
 .mail-message label:has(input:not(:checked)) { opacity: 1; }
 .mail-message ~ .mail-actions { position: static; }
+.mail-error button { margin-top: 8px; font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 3px; }

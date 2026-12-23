@@ -19,6 +19,7 @@ function harness({ used = 0, cents, fail = false, quotaOk = true } = {}) {
       if (fail || (raw ? opts.ifMatch !== 'v' + version : opts.allowOverwrite !== false)) throw Error('Conflict');
       raw = value;
       version++;
+      return { etag: 'v' + version };
     },
   };
   const http = async (url, opts) => {
@@ -105,4 +106,55 @@ test('A single Gmail section is opt-in, bounded, and charged to the same ledger'
   assert.doesNotMatch(ledger(), /Review|📬/);
   assert.equal((await send(body)).status, 429);
   assert.equal(calls.length, 1);
+});
+
+const denied = { error: 'limit', reason: 'provider_quota' };
+const rejectQuota = () => Response.json({ error: {
+  type: 'new_api_error', code: 'insufficient_user_quota', message: 'private provider balance and request ID',
+} }, { status: 403 });
+const quotaHttp = (onChat, used = 0) => async url => url.endsWith('/token/')
+  ? Response.json({ data: { unlimited_quota: true, total_used: used } })
+  : onChat();
+
+test('Provider account quota can fail with a valid unlimited key. Suppress repeats, then recover', async () => {
+  const { send, calls, ledger } = harness({ cents: 1980 });
+  const result = await send(body, origin, { http: quotaHttp(rejectQuota) });
+  assert.equal(result.status, 429);
+  assert.deepEqual(await result.json(), denied);
+  assert.equal(JSON.parse(ledger()).cents, 1980);
+  assert.doesNotMatch(ledger(), /provider balance|test-placeholder|Review|proof/);
+  assert.deepEqual(await (await send(body, origin, { now: 359999 })).json(), denied);
+  assert.equal(calls.length, 0);
+  assert.equal((await send(body, origin, { now: 360001 })).status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(JSON.parse(ledger()).cents, 2000);
+  assert.deepEqual(await (await send()).json(), { error: 'limit' });
+});
+
+test('A rejected reservation keeps previous token use and cannot roll back a newer reservation', async () => {
+  const { send, ledger } = harness();
+  await send(body, origin, { http: quotaHttp(rejectQuota, 12001) });
+  assert.equal(JSON.parse(ledger()).cents, 3);
+  const newer = harness();
+  const slow = quotaHttp(async () => {
+    assert.equal((await newer.send()).status, 200);
+    return rejectQuota();
+  });
+  assert.deepEqual(await (await newer.send(body, origin, { http: slow })).json(), denied);
+  assert.equal(JSON.parse(newer.ledger()).cents, 40);
+});
+
+test('Uncertain failures keep the reservation and never disclose upstream messages', async () => {
+  for (const response of [
+    Response.json({ error: { code: 'insufficient_user_quota', message: 'secret' } }, { status: 500 }),
+    Response.json({ error: { code: 'unknown', message: 'secret' } }, { status: 403 }),
+    Response.json({ choices: [{ message: { content: ' ' } }] }),
+    new Response('secret', { status: 502 }),
+  ]) {
+    const { send, ledger } = harness();
+    const reply = await send(body, origin, { http: quotaHttp(() => response) });
+    assert.equal(reply.status, 502);
+    assert.deepEqual(await reply.json(), { error: 'provider' });
+    assert.equal(JSON.parse(ledger()).cents, 20);
+  }
 });

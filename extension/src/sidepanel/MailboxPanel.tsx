@@ -14,7 +14,8 @@ const messageTasks = [
 ];
 const errors: Record<string, string> = {
   slow_down: 'Several requests were made recently. Try again in five minutes.',
-  limit: 'The shared allowance has run out. You can use a personal key in Settings.',
+  limit: 'The shared allowance has run out. Local previews still work.',
+  provider_quota: 'The shared AI provider is out of credit. Local previews still work. Replies can resume once the account is funded.',
   busy: 'AgMail is busy. Try again in a moment.',
   provider: 'The model didn’t return a reply. Try again shortly.',
 };
@@ -153,7 +154,8 @@ export default function MailboxPanel() {
       const result = await response.json();
       if (seq.current !== token) return;
       if (!response.ok || typeof result.answer !== 'string') {
-        setError(errors[result.error] ?? 'AgMail is temporarily unavailable. Try again later.');
+        const code = result.error === 'limit' && result.reason === 'provider_quota' ? 'provider_quota' : result.error;
+        setError(errors[code] ?? 'AgMail is temporarily unavailable. Try again later.');
         return;
       }
       setAnswer(result.answer);
@@ -230,7 +232,11 @@ export default function MailboxPanel() {
         )}
         <div ref={output} role="status" aria-live="polite">
           {busy && <p className="mail-busy"><Loader2 className="spin" size={16} /> Working…</p>}
-          {error && <p className="mail-error">{error}</p>}
+          {error && <div className="mail-error">
+            <p>{error}</p>
+            {(error === errors.provider_quota || error === errors.limit) &&
+              <button type="button" onClick={() => chrome.runtime.openOptionsPage()}>Set up a personal Anthropic key</button>}
+          </div>}
           {answer && <article className="mail-result">
             <h3><Sparkles size={16} aria-hidden />{title}</h3>
             <p>{answer}</p>

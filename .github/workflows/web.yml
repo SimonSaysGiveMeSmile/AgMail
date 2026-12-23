@@ -38,10 +38,11 @@ jobs:
                   for name in archive.namelist():
                       assert not name.startswith(('/', '.')) and '..' not in name.split('/')
                       assert not re.search(rb'sk-[a-zA-Z0-9_-]{22,}|-----BEGIN [A-Z ]*PRIVATE KEY-----', archive.read(name)), name
-                  if path.name == 'AgMail-1.3.0.zip':
+                  if path.name == 'AgMail-1.3.1.zip':
                       panel = archive.read('sidepanel.js')
                       assert b'https://www.agmail.app/api/mail' in panel
                       assert b'Show in Gmail' in panel and b'open-message' in panel
+                      assert b'provider_quota' in panel
                       assert b'API Key Required' not in panel
                       assert b'Sample inbox' not in panel and b'Use samples' not in panel
                   manifest = json.loads(archive.read('manifest.json'))

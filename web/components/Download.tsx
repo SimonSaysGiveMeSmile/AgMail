@@ -42,6 +42,7 @@ export default function Download() {
       <div className="details" id="support">
         <h3>Support</h3>
         <div>
+          <p>If the shared AI provider runs out of credit, inbox previews and Gmail highlighting still work. For AI replies, wait for the service to be funded or use your own Anthropic key in <strong>Settings → API &amp; Privacy</strong>.</p>
           <p>If your inbox is missing, open the message list and choose Refresh in the panel. If Chrome reports a missing manifest, check that you selected the unzipped folder containing <code>manifest.json</code>.</p>
           <p>For more help, visit <a href="https://www.hisimon.pro/contact">Simon’s contact page</a>. Keep API keys and private messages out of support requests.</p>
         </div>

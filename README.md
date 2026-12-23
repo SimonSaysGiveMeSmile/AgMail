@@ -2,7 +2,7 @@
 
 [AgMail](https://www.agmail.app/) reads your active Gmail or Outlook inbox and expanded Gmail messages in Chrome. Select which messages to include in a brief, to-do list or draft reply.
 
-[Download the Chrome extension](https://www.agmail.app/downloads/AgMail-1.3.0.zip) · [Installation](https://www.agmail.app/#docs) · [Privacy](https://www.agmail.app/#privacy)
+[Download the Chrome extension](https://www.agmail.app/downloads/AgMail-1.3.1.zip) · [Installation](https://www.agmail.app/#docs) · [Privacy](https://www.agmail.app/#privacy)
 
 ## Use AgMail
 
@@ -12,7 +12,7 @@
 4. Check **Include message text** or select one section of a long email. Each section contains up to 5,600 characters. Choose **Summarize**, **To-do list**, **Draft reply** or ask a question about the selected text.
 5. In the inbox, select excerpts, then choose **Daily brief**, **To-do list**, **Draft reply**, or ask a question. The draft uses the first selection. Copy the result and review it before sending anything.
 
-Viewing or highlighting a message stays in Chrome. Running a task shares your request and either the selected inbox excerpts or the displayed Gmail subject and selected text through AgMail with `us.nbwcode.top`. The shared panel keeps HTML and message IDs local. The shared service has a spending limit. It cannot send messages. Privacy mode disables the shared panel's previews. Settings → API & Privacy accepts a personal Anthropic key for advanced automations. Chrome requests broad site access for browser automation.
+Viewing or highlighting a message stays in Chrome. Running a task shares your request and either the selected inbox excerpts or the displayed Gmail subject and selected text through AgMail with `us.nbwcode.top`. The shared panel keeps HTML and message IDs local. The shared service has a spending limit. If its provider runs out of credit, local previews and Gmail highlighting keep working. Requests can resume a minute after the last provider rejection once credit is restored. It cannot send messages. Privacy mode disables the shared panel's previews. Settings → API & Privacy accepts a personal Anthropic key for advanced automations. Chrome requests broad site access for browser automation.
 
 ## Build the extension
 

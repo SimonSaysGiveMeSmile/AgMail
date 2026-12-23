@@ -17,6 +17,7 @@ for name in [manifest['background']['service_worker'], manifest['options_page'],
              *(js for script in manifest['content_scripts'] for js in script['js'])]:
     assert members[name], name
 assert b'https://www.agmail.app/api/mail' in members['sidepanel.js']
+assert b'provider_quota' in members['sidepanel.js']
 for forbidden in [b'API Key Required', b'Sample inbox', b'Maya Chen', b'Use samples']:
     assert forbidden not in members['sidepanel.js']
 for name, data in members.items():
