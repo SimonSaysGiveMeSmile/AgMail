@@ -2,7 +2,7 @@
 
 [AgMail](https://www.agmail.app/) reads your active Gmail or Outlook inbox and expanded Gmail messages in Chrome. Select which messages to include in a brief, to-do list or draft reply.
 
-[Download the Chrome extension](https://www.agmail.app/downloads/AgMail-1.3.1.zip) · [Installation](https://www.agmail.app/#docs) · [Privacy](https://www.agmail.app/#privacy)
+[Download the Chrome extension](https://www.agmail.app/downloads/AgMail-1.4.0.zip) · [Installation](https://www.agmail.app/#docs) · [Privacy](https://www.agmail.app/#privacy)
 
 ## Use AgMail
 
@@ -12,7 +12,15 @@
 4. Check **Include message text** or select one section of a long email. Each section contains up to 5,600 characters. Choose **Summarize**, **To-do list**, **Draft reply** or ask a question about the selected text.
 5. In the inbox, select excerpts, then choose **Daily brief**, **To-do list**, **Draft reply**, or ask a question. The draft uses the first selection. Copy the result and review it before sending anything.
 
-Viewing or highlighting a message stays in Chrome. Running a task shares your request and either the selected inbox excerpts or the displayed Gmail subject and selected text through AgMail with `us.nbwcode.top`. The shared panel keeps HTML and message IDs local. The shared service has a spending limit. If its provider runs out of credit, local previews and Gmail highlighting keep working. Requests can resume a minute after the last provider rejection once credit is restored. It cannot send messages. Privacy mode disables the shared panel's previews. Settings → API & Privacy accepts a personal Anthropic key for advanced automations. Chrome requests broad site access for browser automation.
+## Choose where AI runs
+
+**On device** uses Qwen 2.5 in Ollama on your computer. AgMail remembers this choice. If the local model stops, the panel displays setup instructions and keeps the request local.
+
+1. Install [Ollama](https://ollama.com/download) and run `ollama pull qwen2.5:3b` once with Ollama running.
+2. Select **On device** in AgMail and try a task. Expand **Set up Ollama on this device** if prompted. Copy the start command into a macOS or Linux terminal. It runs a separate local instance on `127.0.0.1:11435` with cloud features off and your own extension ID allowed. Leave the terminal open for the session. Press Ctrl+C there to stop it.
+3. Try your task again. AgMail checks that the local model is available before passing it selected text. If you move the unpacked extension folder, use the new command shown in the panel.
+
+**Shared AI** uses the hosted service. Viewing or highlighting a message stays in Chrome. Running a shared task sends your request and either the selected inbox excerpts or the displayed Gmail subject and selected text through AgMail to `us.nbwcode.top`. The shared panel keeps HTML and message IDs local. The shared service has a spending limit. If its provider runs out of credit, switch to **On device** for local inference. Requests can resume a minute after the last provider rejection once credit is restored. It cannot send messages. Privacy mode disables the shared panel's previews. Settings → API & Privacy accepts a personal Anthropic key for advanced automations. Chrome requests broad site access for browser automation.
 
 ## Build the extension
 

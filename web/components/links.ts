@@ -1,4 +1,4 @@
-export const extensionVersion = '1.3.1';
+export const extensionVersion = '1.4.0';
 export const downloadUrl = `/downloads/AgMail-${extensionVersion}.zip`;
 
 export const navigation = [

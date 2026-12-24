@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox, ChevronLeft, ChevronRight, ScanLine } from 'lucide-react';
+import { ArrowUp, CheckSquare, FileText, Loader2, PenLine, Sparkles, RefreshCw, Inbox, ChevronLeft, ChevronRight, ScanLine, Laptop, Cloud } from 'lucide-react';
 import { highlightMessage, readMailbox, type Mailbox } from './mailbox';
+import { askLocal, localReady, localStartCommand } from './localAI';
 import './mailbox.css';
+
+type Engine = 'local' | 'shared';
 
 const tasks = [
   { label: 'Daily brief', icon: FileText, task: 'Summarize these emails, starting with the most urgent.' },
@@ -15,12 +18,17 @@ const messageTasks = [
 const errors: Record<string, string> = {
   slow_down: 'Several requests were made recently. Try again in five minutes.',
   limit: 'The shared allowance has run out. Local previews still work.',
-  provider_quota: 'The shared AI provider is out of credit. Local previews still work. Replies can resume once the account is funded.',
+  provider_quota: 'The shared AI provider is out of credit. You can use an on-device model or a personal key.',
+  offline: 'Start the local Qwen model, then try again. Your request stayed on this device.',
+  local: 'The local model couldn’t finish. Your request stayed on this device. Try again or select less text.',
   busy: 'AgMail is busy. Try again in a moment.',
   provider: 'The model didn’t return a reply. Try again shortly.',
 };
 
 export default function MailboxPanel() {
+  const [engine, setEngine] = useState<Engine | null>(null);
+  const [commandCopied, setCommandCopied] = useState(false);
+  const local = engine === 'local';
   const [box, setBox] = useState<Mailbox | null>(null);
   const [selected, setSelected] = useState<boolean[]>([]);
   const [question, setQuestion] = useState('');
@@ -34,6 +42,31 @@ export default function MailboxPanel() {
   const output = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
   const seq = useRef(0);
+
+  // Only the availability check runs automatically. Remember a local choice
+  // even if the service is offline the next time the panel opens.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const prefs = await chrome.storage.local.get(['mailEngine', 'privacyMode']);
+      const saved = prefs.mailEngine;
+      const detected = saved === 'shared' || saved === 'local' ? saved :
+        !prefs.privacyMode && await localReady() ? 'local' : 'shared';
+      if (!active) return;
+      setEngine(detected);
+      if (detected === 'local' && !saved) await chrome.storage.local.set({ mailEngine: 'local' });
+    })().catch(() => { if (active) setEngine('local'); });
+    return () => { active = false; };
+  }, []);
+
+  const chooseEngine = (value: Engine) => {
+    if (busy || !engine || value === engine) return;
+    setEngine(value);
+    setError('');
+    setAnswer('');
+    setCommandCopied(false);
+    void chrome.storage.local.set({ mailEngine: value });
+  };
 
   const refresh = useCallback(async (start = 0) => {
     const token = ++seq.current;
@@ -118,7 +151,7 @@ export default function MailboxPanel() {
   const mail = box?.rows.filter((_, i) => selected[i])
     .map(row => [row.subject, row.snippet].filter(Boolean).join(' — ')) ?? [];
   const ask = async (task: string, label: string) => {
-    if (!box || !mail.length || busy || !task.trim()) return;
+    if (!engine || !box || !mail.length || busy || !task.trim()) return;
     const token = seq.current;
     setError('');
     setAnswer('');
@@ -129,6 +162,11 @@ export default function MailboxPanel() {
     controller.current = abort;
     const timer = window.setTimeout(() => abort.abort(), 60000);
     try {
+      if (local && !(await localReady())) {
+        if (seq.current === token) setError(errors.offline);
+        return;
+      }
+      if (seq.current !== token) return;
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab?.id !== box.tabId || tab.url !== box.url || (await chrome.storage.local.get('privacyMode')).privacyMode) {
         void refresh();
@@ -144,11 +182,16 @@ export default function MailboxPanel() {
             (await chrome.storage.local.get('privacyMode')).privacyMode) return void refresh();
         if (seq.current !== token) return;
       }
+      const request = { task: task.trim(), mail: label === 'Draft reply' ? mail.slice(0, 1) : mail };
+      if (local) {
+        const reply = await askLocal({ ...request, kind: label }, abort.signal);
+        if (seq.current === token) { setAnswer(reply); setQuestion(''); }
+        return;
+      }
       const response = await fetch('https://www.agmail.app/api/mail', {
         method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
         headers: { 'Content-Type': 'application/json', 'X-AgMail-Client': 'chrome' },
-        body: JSON.stringify({ task: task.trim(), mail: label === 'Draft reply' ? mail.slice(0, 1) : mail,
-          ...(open && { source: 'open-message' }) }),
+        body: JSON.stringify({ ...request, ...(open && { source: 'open-message' }) }),
         signal: abort.signal,
       });
       const result = await response.json();
@@ -161,7 +204,7 @@ export default function MailboxPanel() {
       setAnswer(result.answer);
       setQuestion('');
     } catch {
-      if (seq.current === token) setError('Couldn’t reach AgMail. Check your connection and try again.');
+      if (seq.current === token) setError(local ? errors.local : 'Couldn’t reach AgMail. Check your connection and try again.');
     } finally {
       window.clearTimeout(timer);
       if (seq.current === token) { controller.current = null; setBusy(false); }
@@ -185,6 +228,14 @@ export default function MailboxPanel() {
           </div>
         ) : (
           <>
+            <div role="group" aria-label="AI provider" className="mail-engines">
+              <button type="button" aria-pressed={local} disabled={!engine || busy} onClick={() => chooseEngine('local')}>
+                <Laptop size={15} aria-hidden />On device
+              </button>
+              <button type="button" aria-pressed={engine === 'shared'} disabled={!engine || busy} onClick={() => chooseEngine('shared')}>
+                <Cloud size={15} aria-hidden />Shared AI
+              </button>
+            </div>
             {open && <div className="mail-access">
               <div><span>Last expanded message</span>
                 <button type="button" onClick={locate} disabled={busy || highlighted}>
@@ -219,27 +270,43 @@ export default function MailboxPanel() {
               ))}
             </div>}
             <p className="mail-info">
-              {open ? 'Viewing stays in Chrome. Running a task shares your request, the subject and the displayed text with AgMail and us.nbwcode.top.' :
-                mail.length + ' selected. Running a task shares your request and selected excerpts with AgMail and us.nbwcode.top. Draft reply uses the first selection. You decide what to send.'}
+              {!engine ? 'Checking local AI…' : <>
+                {!open && mail.length + ' selected. '}
+                {local ? 'Qwen 2.5 processes the selected text on this device via Ollama.' :
+                  'Running a task shares your request and ' + (open ? 'the subject and displayed text' : 'selected excerpts') + ' with AgMail and us.nbwcode.top.'}
+                {!open && ' Draft reply uses the first selection.'}
+              </>}
             </p>
             <div className="mail-actions">
               {(open ? messageTasks : tasks).map(({ icon: Icon, label, task }) =>
-                <button type="button" key={label} onClick={() => ask(task, label)} disabled={busy || !mail.length}>
+                <button type="button" key={label} onClick={() => ask(task, label)} disabled={!engine || busy || !mail.length}>
                   <Icon size={17} aria-hidden />{label}
                 </button>)}
             </div>
           </>
         )}
         <div ref={output} role="status" aria-live="polite">
-          {busy && <p className="mail-busy"><Loader2 className="spin" size={16} /> Working…</p>}
+          {busy && <p className="mail-busy"><Loader2 className="spin" size={16} /> {local ? 'Working on this device…' : 'Working…'}</p>}
           {error && <div className="mail-error">
             <p>{error}</p>
-            {(error === errors.provider_quota || error === errors.limit) &&
-              <button type="button" onClick={() => chrome.runtime.openOptionsPage()}>Set up a personal Anthropic key</button>}
+            {(error === errors.provider_quota || error === errors.limit) && <>
+              <button type="button" onClick={() => chooseEngine('local')}>Use on-device AI</button>
+              <button type="button" onClick={() => chrome.runtime.openOptionsPage()}>Set up a personal Anthropic key</button>
+            </>}
+            {error === errors.offline && <details>
+              <summary>Set up Ollama on this device</summary>
+              <p>Install Ollama and run <code>ollama pull qwen2.5:3b</code> once. Then run this command in a Mac or Linux terminal and leave it open.</p>
+              <code>{localStartCommand(chrome.runtime.id)}</code>
+              <button type="button" onClick={async () => {
+                try { await navigator.clipboard.writeText(localStartCommand(chrome.runtime.id)); setCommandCopied(true); }
+                catch { setCommandCopied(false); }
+              }}>{commandCopied ? 'Copied' : 'Copy start command'}</button>
+            </details>}
           </div>}
           {answer && <article className="mail-result">
             <h3><Sparkles size={16} aria-hidden />{title}</h3>
             <p>{answer}</p>
+            {title === 'Draft reply' && <p className="mail-info">Check the facts and commitments before sending.</p>}
             <button onClick={async () => {
               try { await navigator.clipboard.writeText(answer); setCopied(true); }
               catch { setError('Select the answer and press Copy to copy it manually.'); }
@@ -250,8 +317,8 @@ export default function MailboxPanel() {
       <div className="mail-compose">
         <form onSubmit={e => { e.preventDefault(); ask(question, question); }}>
           <input aria-label="Ask about these emails" placeholder={open ? "Ask about this message…" : "Ask about selected messages…"} value={question}
-            onChange={e => setQuestion(e.target.value)} maxLength={280} disabled={busy || !mail.length} />
-          <button type="submit" aria-label="Ask AgMail" disabled={busy || !mail.length || !question.trim()}><ArrowUp size={19} /></button>
+            onChange={e => setQuestion(e.target.value)} maxLength={280} disabled={!engine || busy || !mail.length} />
+          <button type="submit" aria-label="Ask AgMail" disabled={!engine || busy || !mail.length || !question.trim()}><ArrowUp size={19} /></button>
         </form>
         <a href="https://github.com/SimonSaysGiveMeSmile" target="_blank" rel="noreferrer" className="mail-credit">
           Made with <svg width="13" height="13" viewBox="0 0 24 24" role="img" aria-label="love"><path fill="#ec5269" d="M12 21 3 12C-4 4 6-2 12 5c6-7 16-1 9 7z"/></svg> by Simon

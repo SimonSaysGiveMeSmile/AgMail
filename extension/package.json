@@ -1,6 +1,6 @@
 {
   "name": "himail-plugin",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "An AI-powered email agent that cleans your inbox, auto-categorizes, and produces daily briefs",
   "type": "module",
   "scripts": {

@@ -18,6 +18,8 @@ for name in [manifest['background']['service_worker'], manifest['options_page'],
     assert members[name], name
 assert b'https://www.agmail.app/api/mail' in members['sidepanel.js']
 assert b'provider_quota' in members['sidepanel.js']
+assert b'http://127.0.0.1:11435/api' in members['sidepanel.js']
+assert b'On device' in members['sidepanel.js']
 for forbidden in [b'API Key Required', b'Sample inbox', b'Maya Chen', b'Use samples']:
     assert forbidden not in members['sidepanel.js']
 for name, data in members.items():
